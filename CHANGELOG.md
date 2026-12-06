@@ -1,33 +1,12 @@
 # Changelog
 
-## [0.2.0-beta.3]
+## [0.2.0-beta.4]
 
-### Fixed
-- Two-slide loops on React Native Web now wrap during a swipe or horizontal trackpad scroll, rather than waiting for scrolling to settle. Edge detection accounts for fractional scroll positions near the browser's scroll limits.
-
-## [0.2.0-beta.2]
-
-### Fixed
-- On React Native Web, a swipe or trackpad fling in a two-slide loop can overshoot the neighboring slide and reach the outer copy of the starting slide. The carousel now settles on the skipped slide and resumes autoplay if enabled, instead of snapping back to the starting slide.
-
-## [0.2.0-beta.1]
-
-### Fixed
-- Fix autoplay stalling on React Native Web. The carousel now settles based on the last observed scroll position after scrolling goes quiet, rather than waiting for native drag or momentum events. Autoplay pauses during touch interaction and resumes after scrolling settles.
-
-## [0.2.0-beta.0]
-
-### Changed
-- Update peer ranges to React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1`. Remove legacy PropTypes checks and the `prop-types` and `lodash.isequal` runtime dependencies.
-- Give bullets and arrows accessible, customizable labels and 48 × 48 minimum touch targets. Bullets expose selection, and arrows expose disabled states at non-looping edges or with fewer than two slides.
-- Honor the system Reduce Motion setting: pause autoplay and jump directly to the target on button or programmatic navigation without disabling swiping.
-
-### Added
-- Pass `keyboardShouldPersistTaps` through to the underlying `ScrollView`.
-
-### Fixed
-- Improve scroll settling and autoplay across loop boundaries, interrupted gestures or animations, layout changes, and slide-count changes.
-- Preserve the original instances of keyed slides when reordering, and keep `pageStyle` from changing the paging stride.
+- Support React 18.2+ and 19, and React Native `>=0.76 <1`
+- Ship TypeScript declarations, including `CarouselProps` and `CarouselRef`
+- Take the shortest route for `animateToPage(index)` when looping, going forward on ties
+- Add screen reader labels and larger touch targets to arrows and bullets. With Reduce Motion on, pause autoplay and jump directly to the selected slide
+- Other fixes
 
 ## [0.1.13] - 2018-05-23
 ### Fixed

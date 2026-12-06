@@ -24,11 +24,16 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run format:check
+      - run: bun run typecheck
+      - run: bun run test:typecheck
       - run: bun run test
+      - name: Check the packed package and its TypeScript API
+        run: bun run test:types
       - name: Bundle the Expo example with the local checkout
         working-directory: example
         run: |
           bun install --frozen-lockfile
-          cmp ../index.js "$(node -p "require.resolve('react-native-looped-carousel')")"
+          installed_entry=$(node -p "require.resolve('react-native-looped-carousel')")
+          diff -qr ../dist "$(dirname "$installed_entry")"
           ./node_modules/.bin/expo install --check --bun
           ./node_modules/.bin/expo export --platform ios --platform android

@@ -22,3 +22,6 @@ yarn-error.log
 
 # Track Bun lockfiles
 !bun.lock
+
+# TypeScript build output
+/dist/

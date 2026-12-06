@@ -8,7 +8,7 @@ Based on [react-native framework](https://github.com/facebook/react-native/) by 
 
 ## Demo
 
-Try the carousel in these Expo SDK 58 Snacks:
+Try `0.2.0-beta.4` in these Expo SDK 58 Snacks:
 
 - [Simple](https://snack.expo.dev/@phil/carousel-simple-example): autoplay and swipe wrapping.
 - [Modal](https://snack.expo.dev/@phil/carousel-modal-example): open a carousel in a modal.
@@ -16,41 +16,52 @@ Try the carousel in these Expo SDK 58 Snacks:
 - [Dynamic content](https://snack.expo.dev/@phil/carousel-dynamic-content-example): add and remove slides.
 - [Animate to page](https://snack.expo.dev/@phil/carousel-animate-to-page-example): jump to a slide with `animateToPage()`.
 
+In Animate to Page, add slides until there are five and turn looping on. From page 0, tap **Animate to page 3** to take the shorter route backward across the boundary (`0 → 4 → 3`).
+
 You can also [run the example locally](#run-the-expo-go-example).
 
 ![demo gif](https://user-images.githubusercontent.com/577316/37863420-40c62c8c-2f5e-11e8-8eb4-23b8e7ea499e.gif)
 
 ## Install in a plain React Native app
 
-To try the beta in a modern React Native app:
+Install `0.2.0-beta.4` in a modern React Native app with:
 
 ```sh
-npm install react-native-looped-carousel@0.2.0-beta.3
+npm install react-native-looped-carousel@0.2.0-beta.4
 ```
 
 Installing without a version still gives you the stable release (`0.1.13`).
 
-To try this checkout in an existing React Native app, run `bun pm pack` from the repository root, then install the tarball from your app directory using your app's package manager:
+To try this checkout in an existing React Native app, install the development dependencies and pack it from the repository root. `npm pack` builds the ES module JavaScript and TypeScript declarations before creating the tarball:
 
 ```sh
-npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.3.tgz
+bun install --frozen-lockfile
+npm pack
 ```
 
-The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1. The `beta.1` fix for autoplay stalling on React Native Web was verified in Chromium. In `beta.3`, two-slide loops on React Native Web wrap during a swipe or horizontal trackpad scroll instead of waiting for scrolling to settle, including at fractional scroll positions near the edge.
+Install the tarball from your app directory using your app's package manager:
 
-Use the import shown in [Usage](#usage). After changing the library, pack and reinstall it, then restart Metro.
+```sh
+npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.4.tgz
+```
+
+The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1.
+
+This package ships ES modules; use the `import` shown in [Usage](#usage). If Metro cannot resolve the package, check that the installed copy contains `dist/index.js`. After changing the library, build and reinstall the local copy (or repack and reinstall the tarball), then restart Metro with a cleared cache.
 
 ## Run the Expo Go example
 
 Use Bun 1.4.5, Node.js 24 (24.3.0 or later for Expo CLI), and Expo Go for SDK 58. From the repository root:
 
 ```sh
+bun install --frozen-lockfile
+bun run build
 cd example
 bun install --frozen-lockfile
 bun run start
 ```
 
-Scan the QR code with Expo Go. The example installs a copy of this checkout (`file:..`), not the registry release. No root install is needed. See [the example README](example/README.md) for what to try and how to pick up library edits.
+Scan the QR code with Expo Go. The example installs a copy of this checkout (`file:..`), not the registry release. Build at the root before installing the example so it copies the JavaScript entry and declarations. See [the example README](example/README.md) for what to try and how to pick up library edits.
 
 Verified with Expo SDK 58 (Expo 58.1.1), React Native 0.88.1, and React 19.3.0. The example bundled and rendered in Expo Go on the iOS simulator and Android emulator. Swiping across the loop boundary worked in both directions on Android. The package also bundled in a plain React Native 0.88.1 app.
 
@@ -62,12 +73,19 @@ Use Bun 1.4.5 and Node.js 24. From the repository root:
 bun install --frozen-lockfile
 bun run lint
 bun run format:check
+bun run typecheck
+bun run test:typecheck
 bun run test
+bun run test:types
 ```
 
-`bun run format` applies the formatting rules. `bun run test` runs Bun’s test runner with `--isolate` so the React Native host stub stays in its test file. You can also run `bun test` directly.
+`bun run format` applies the formatting rules. `bun run test:typecheck` checks [`src/Carousel.test.tsx`](src/Carousel.test.tsx) and its imports. `bun run test` runs the behavior suite with `--isolate` to keep its React Native mocks out of other tests. You can also run `bun test` directly.
+
+[`tests/consumer.types.tsx`](tests/consumer.types.tsx) is a compile-only example of how an app uses the carousel’s public props and ref. `bun run test:types` runs `npm pack` (including a clean build), installs the tarball in a temporary consumer, and checks its shipped JavaScript files and declarations.
 
 ## Props
+
+TypeScript consumers can import `CarouselProps` and `CarouselRef` as named types. No extra type package is needed.
 
 Name | propType | default value | description
 --- | --- | --- | ---
@@ -77,7 +95,7 @@ currentPage | number | 0 | zero-based initial page; changing this prop after mou
 pageStyle | style | null | style for pages
 contentContainerStyle | style | null | `contentContainerStyle` for the scrollView
 onAnimateNextPage | func | null | callback that is called with 0-based Id of the current page
-onPageBeingChanged | func | null | callback that is called when scroll start with 0-based Id of the next page
+onPageBeingChanged | func | null | callback with the zero-based predicted page; can fire more than once during a scroll as the prediction changes
 swipe | bool | true | motion control for Swipe
 keyboardShouldPersistTaps | [`ScrollView` option](https://reactnative.dev/docs/scrollview#keyboardshouldpersisttaps) | React Native default (`'never'`) | controls whether taps dismiss the keyboard when it is open
 isLooped | bool | true | wraps between the first and last slides
@@ -119,7 +137,7 @@ Name | argument | description
 **Get** | --- | ---
 `getCurrentPage()` | --- | returns the zero-based logical index of the current slide, not its position in the looped scroll view
 **Animate** | --- | ---
-`animateToPage(index)` | index (number) | go to the slide at the given zero-based index
+`animateToPage(index)` | index (number) | go to the slide at the given zero-based index; take the shorter route when looping, going forward if both routes are equally short
 `_animateNextPage()` | --- | go to the next page
 `_animatePreviousPage()` | --- | go to the previous page
 
@@ -146,6 +164,16 @@ export default function CarouselWithRef() {
     </View>
   );
 }
+```
+
+In TypeScript, type the ref with the exported `CarouselRef`:
+
+```tsx
+import { useRef } from 'react';
+import Carousel, { type CarouselRef } from 'react-native-looped-carousel';
+
+// Inside a component:
+const carousel = useRef<CarouselRef>(null);
 ```
 
 ## Usage

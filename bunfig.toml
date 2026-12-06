@@ -1,5 +1,5 @@
 [install]
-# Tests stub React Native; the Expo example installs its own copy.
+# React Native is pinned for type checking; tests still stub its hosts.
 peer = false
 
 [fmt]

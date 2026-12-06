@@ -1,4 +1,4 @@
-// Expo Snack SDK 58: react-native-looped-carousel@0.2.0-beta.3,
+// Expo Snack SDK 58: react-native-looped-carousel@0.2.0-beta.4,
 // react-native-safe-area-context@~5.11.1
 import { useRef, useState } from 'react';
 import { Button, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,6 +8,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 export default function App() {
   const carousel = useRef(null);
   const [pageCount, setPageCount] = useState(1);
+  const [isLooped, setIsLooped] = useState(false);
 
   function addPage() {
     setPageCount(count => count + 1);
@@ -24,6 +25,12 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.fill}>
+        <Button
+          title={`Looping: ${isLooped ? 'On' : 'Off'}`}
+          accessibilityLabel={isLooped ? 'Turn looping off' : 'Turn looping on'}
+          onPress={() => setIsLooped(value => !value)}
+          color="#174e85"
+        />
         {pageCount === 0 ? (
           <View style={styles.empty}>
             <Text>Pages length: 0</Text>
@@ -34,7 +41,7 @@ export default function App() {
             ref={carousel}
             style={styles.fill}
             autoplay={false}
-            isLooped={false}
+            isLooped={isLooped}
             arrows
             leftArrowText="‹"
             rightArrowText="›"

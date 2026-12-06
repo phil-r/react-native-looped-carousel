@@ -1,6 +1,6 @@
 {
   "name": "react-native-looped-carousel",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "description": "Looped carousel for React Native",
   "author": "Phil Rukin <philipp@rukin.me> (http://rukin.me)",
   "contributors": [
@@ -9,13 +9,19 @@
       "email": "sergey@pronin.me"
     }
   ],
-  "main": "index.js",
+  "type": "module",
+  "main": "dist/index.js",
   "packageManager": "bun@1.4.5",
   "scripts": {
     "test": "bun test --isolate",
-    "lint": "oxlint --deny-warnings *.js __tests__/*.js example/*.js example/src/*.js example/snacks/*.js",
-    "format": "bun fmt *.js __tests__/*.js example/*.js example/src/*.js example/snacks/*.js",
-    "format:check": "bun run format --check"
+    "lint": "oxlint --deny-warnings",
+    "format": "bun fmt '**/*.{js,jsx,ts,tsx}'",
+    "format:check": "bun run format --check",
+    "build": "bun -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc",
+    "typecheck": "tsc --noEmit",
+    "prepack": "bun run build",
+    "test:typecheck": "bun check -p tests",
+    "test:types": "bun tests/check-packed-types.ts"
   },
   "repository": {
     "type": "git",
@@ -37,12 +43,17 @@
     "react-native": ">=0.76 <1"
   },
   "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
     "oxlint": "^1.96.0",
     "react": "19.3.0",
-    "test-renderer": "^1.3.2"
+    "test-renderer": "^1.3.2",
+    "react-native": "0.88.1",
+    "typescript": "5.9.3"
   },
   "files": [
-    "index.js",
+    "dist/",
     "CHANGELOG.md"
-  ]
+  ],
+  "types": "dist/index.d.ts"
 }
