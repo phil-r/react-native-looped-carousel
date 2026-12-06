@@ -17,7 +17,7 @@
     "lint": "oxlint --deny-warnings",
     "format": "bun fmt '**/*.{js,jsx,ts,tsx}'",
     "format:check": "bun run format --check",
-    "build": "bun -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc",
+    "build": "bun exec 'rm -rf dist && tsc'",
     "typecheck": "tsc --noEmit",
     "prepack": "bun run build",
     "test:typecheck": "bun check -p tests",
