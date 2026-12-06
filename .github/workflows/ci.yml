@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run format:check
+      - run: bun run test
+      - name: Bundle the Expo example with the local checkout
+        working-directory: example
+        run: |
+          bun install --frozen-lockfile
+          cmp ../index.js "$(node -p "require.resolve('react-native-looped-carousel')")"
+          ./node_modules/.bin/expo install --check --bun
+          ./node_modules/.bin/expo export --platform ios --platform android

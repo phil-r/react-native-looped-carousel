@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0-beta.0]
+
+### Changed
+- Update peer ranges to React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1`. Remove legacy PropTypes checks and the `prop-types` and `lodash.isequal` runtime dependencies.
+- Give bullets and arrows accessible, customizable labels and 48 × 48 minimum touch targets. Bullets expose selection, and arrows expose disabled states at non-looping edges or with fewer than two slides.
+- Honor the system Reduce Motion setting: pause autoplay and jump directly to the target on button or programmatic navigation without disabling swiping.
+
+### Added
+- Pass `keyboardShouldPersistTaps` through to the underlying `ScrollView`.
+
+### Fixed
+- Improve scroll settling and autoplay across loop boundaries, interrupted gestures or animations, layout changes, and slide-count changes.
+- Preserve the original instances of keyed slides when reordering, and keep `pageStyle` from changing the paging stride.
+
 ## [0.1.13] - 2018-05-23
 ### Fixed
 - `currentPage` not working when `isLooped` set to `false`

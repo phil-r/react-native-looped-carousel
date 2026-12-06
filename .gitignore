@@ -20,5 +20,5 @@ node_modules
 npm-debug.log
 yarn-error.log
 
-# Allow yarn.lock file
-!yarn.lock
+# Track Bun lockfiles
+!bun.lock

@@ -1,0 +1,9 @@
+{
+  "plugins": ["react"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-undef": "error",
+    "react/require-render-return": "error"
+  },
+  "globals": { "clearTimeout": "readonly", "setTimeout": "readonly" }
+}

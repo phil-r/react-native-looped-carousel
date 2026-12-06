@@ -1,0 +1,19 @@
+{
+  "name": "looped-carousel-example",
+  "version": "1.0.0",
+  "main": "index.js",
+  "packageManager": "bun@1.4.5",
+  "dependencies": {
+    "expo": "~58.1.1",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-looped-carousel": "file:..",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios"
+  },
+  "private": true
+}

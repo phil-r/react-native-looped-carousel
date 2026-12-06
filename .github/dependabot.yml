@@ -1,0 +1,36 @@
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      library:
+        update-types: [minor, patch]
+
+  - package-ecosystem: bun
+    directory: /example
+    schedule:
+      interval: weekly
+    # Keep the example's Expo SDK and native stack on their current minor lines.
+    # Group patches for review; CI's `expo install --check --bun` checks compatibility.
+    ignore:
+      - dependency-name: expo
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: react
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: react-native
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: react-native-safe-area-context
+        update-types: [version-update:semver-major, version-update:semver-minor]
+    groups:
+      example-patches:
+        update-types: [patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
