@@ -1,6 +1,6 @@
 {
   "name": "react-native-looped-carousel",
-  "version": "0.2.0-beta.0",
+  "version": "0.2.0-beta.1",
   "description": "Looped carousel for React Native",
   "author": "Phil Rukin <philipp@rukin.me> (http://rukin.me)",
   "contributors": [
@@ -13,8 +13,8 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "test": "bun test --isolate",
-    "lint": "oxlint --deny-warnings *.js __tests__/*.js example/*.js example/src/*.js",
-    "format": "bun fmt *.js __tests__/*.js example/*.js example/src/*.js",
+    "lint": "oxlint --deny-warnings *.js __tests__/*.js example/*.js example/src/*.js example/snacks/*.js",
+    "format": "bun fmt *.js __tests__/*.js example/*.js example/src/*.js example/snacks/*.js",
     "format:check": "bun run format --check"
   },
   "repository": {

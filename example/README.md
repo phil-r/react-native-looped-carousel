@@ -20,14 +20,18 @@ After editing the library, stop Metro, rerun `bun install --frozen-lockfile` in 
 
 ## Run in Expo Snack
 
-[Open the Expo SDK 58 Snack](https://snack.expo.dev/@phil/looped-carousel-beta). To recreate it, select SDK 58, paste [`src/app.js`](src/app.js) into `App.js`, and add these dependencies:
+The [five original demos](../README.md#demo) now run on SDK 58. Their sources are in [`snacks/`](snacks/). Once `0.2.0-beta.1` is published, select SDK 58, copy the demo source into `App.js`, and add these dependencies:
 
 | Package | Version |
 | --- | --- |
-| `react-native-looped-carousel` | `0.2.0-beta.0` |
-| `react-native-safe-area-context` | `5.11.1` |
+| `react-native-looped-carousel` | `0.2.0-beta.1` |
+| `react-native-safe-area-context` | `~5.11.1` |
 
-## What to try
+In Snack’s `package.json`, include the `~`. The editor compares the declared dependency string to the SDK recommendation, so `5.11.1` alone triggers a warning.
+
+To recreate the [Snack version of the local example](https://snack.expo.dev/@phil/looped-carousel-beta), use [`src/app.js`](src/app.js) with the same dependencies.
+
+## What to try in the local example
 
 - Wait on slide 1: the carousel stays put because autoplay is off.
 - Tap **Go to slide 2** from slide 1 or 3. The button calls `animateToPage(1)` on the carousel ref, and the counter should show `2 / 3`.

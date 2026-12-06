@@ -13,6 +13,7 @@ import {
 
 const PAGE_CHANGE_DELAY = 4000;
 const MOMENTUM_START_GRACE = 48;
+const WEB_SCROLL_QUIET_PERIOD = 150;
 
 /** @typedef {import('react-native').NativeSyntheticEvent<import('react-native').NativeScrollEvent>} ScrollEvent */
 
@@ -146,6 +147,7 @@ export default class Carousel extends Component {
     this.stopObservingReduceMotion();
     clearTimeout(this.placementTimer);
     this._clearReleaseSettle();
+    this._clearWebScroll();
     this._clearTimer();
   }
 
@@ -316,7 +318,7 @@ export default class Carousel extends Component {
     this._settleScroll(offset);
   };
 
-  /** Settles a drag or programmatic scroll using a validated native offset. */
+  /** Settles a drag or programmatic scroll using a validated offset. */
   _settleScroll = offset => {
     // Native scroll offsets are reported in DIP but can be rounded to pixels.
     const tolerance = 1 / PixelRatio.get();
@@ -324,9 +326,10 @@ export default class Carousel extends Component {
       offset >= target - tolerance && offset <= target + tolerance;
     const didBeginDrag = this.didBeginDrag;
     const hasAnimatedTarget = this.animatedTarget !== undefined;
-    // A newer command can complete at its target, but clearing that target
-    // must not let late feedback from superseded or settled work take over.
+    // Native can report an older command's completion. Web instead settles
+    // the latest observed offset, including when input interrupts a command.
     if (
+      Platform.OS !== 'web' &&
       !didBeginDrag &&
       (hasAnimatedTarget
         ? !isAlignedWith(this.animatedTarget)
@@ -341,7 +344,10 @@ export default class Carousel extends Component {
     const aligned = isAlignedWith(this._getCriticalOffset(page));
     // Native may emit a scroll-end event for an instant jump. Once aligned,
     // only a real drag or a pending animation needs to rearm autoplay.
-    if (samePage && aligned && !didBeginDrag && !hasAnimatedTarget) return;
+    if (samePage && aligned && !didBeginDrag && !hasAnimatedTarget) {
+      if (Platform.OS === 'web') this._setUpTimer();
+      return;
+    }
 
     this.didBeginDrag = false;
     this.animatedTarget = undefined;
@@ -369,6 +375,19 @@ export default class Carousel extends Component {
     if (!this._canScroll() || !Number.isFinite(currentOffset)) return;
 
     if (this.releaseOffset !== undefined) this.releaseOffset = currentOffset;
+    if (
+      Platform.OS === 'web' &&
+      this.placementTimer === undefined &&
+      currentOffset !== this.offset &&
+      (this.webScrollOffset !== undefined ||
+        this.animatedTarget !== undefined ||
+        currentOffset !== this._getCriticalOffset(this.state.currentPage))
+    ) {
+      this.webScrollOffset = currentOffset;
+      this._clearTimer();
+      this._scheduleWebSettle();
+    }
+
     const direction = currentOffset > this.offset ? 'right' : 'left';
     this.offset = currentOffset;
     const nextPage = this._calculateNextPage(direction);
@@ -378,6 +397,42 @@ export default class Carousel extends Component {
         this.props.onPageBeingChanged(this.nextPage);
       }
     }
+  };
+
+  _onWebTouchStart = () => {
+    if (!this.props.swipe) return;
+    this.isWebTouching = true;
+    this._clearTimer();
+    clearTimeout(this.webScrollTimer);
+  };
+
+  _onWebTouchEnd = event => {
+    if (!this.isWebTouching || event.nativeEvent.touches.length) return;
+    this.isWebTouching = false;
+    if (this.webScrollOffset === undefined) {
+      this._setUpTimer();
+    } else {
+      this._scheduleWebSettle();
+    }
+  };
+
+  // RN Web reports browser scrolling through onScroll, not drag or momentum.
+  // shortcut: infer settling from quiet offsets until RN Web exposes scrollend.
+  _scheduleWebSettle = () => {
+    clearTimeout(this.webScrollTimer);
+    if (this.isWebTouching) return;
+    this.webScrollTimer = setTimeout(() => {
+      const offset = this.webScrollOffset;
+      this._clearWebScroll();
+      if (this._canScroll()) this._settleScroll(offset);
+    }, WEB_SCROLL_QUIET_PERIOD);
+  };
+
+  _clearWebScroll = () => {
+    clearTimeout(this.webScrollTimer);
+    const hadScroll = this.webScrollOffset !== undefined;
+    this.webScrollOffset = undefined;
+    return hadScroll;
   };
 
   /**
@@ -397,7 +452,8 @@ export default class Carousel extends Component {
   _schedulePlacement = () => {
     clearTimeout(this.placementTimer);
     this.placementTimer = undefined;
-    if (this._cancelReleasedDrag()) this._setUpTimer();
+    const canceledWebScroll = this._clearWebScroll();
+    if (this._cancelReleasedDrag() || canceledWebScroll) this._setUpTimer();
     if (!this._canScroll()) return;
     // Let native layout apply the committed slot geometry before scrolling (RN #6849).
     this.placementTimer = setTimeout(() => {
@@ -425,6 +481,8 @@ export default class Carousel extends Component {
     if (
       this.reduceMotion === false &&
       !this.didBeginDrag &&
+      !this.isWebTouching &&
+      this.webScrollOffset === undefined &&
       this.props.autoplay &&
       this.state.childrenLength > 1
     ) {
@@ -442,6 +500,7 @@ export default class Carousel extends Component {
    */
   _scrollTo = ({ offset, animated, nofix }) => {
     if (this.scrollView && this._canScroll()) {
+      this._clearWebScroll();
       this.scrollVersion += 1;
       if (
         this.animatedTarget !== undefined ||
@@ -746,17 +805,26 @@ export default class Carousel extends Component {
     };
 
     const { size, childrenLength } = this.state;
+    const webScrollProps = Platform.OS === 'web' && {
+      scrollEventThrottle: 16,
+      onTouchStart: this._onWebTouchStart,
+      onTouchEnd: this._onWebTouchEnd,
+      onTouchCancel: this._onWebTouchEnd
+    };
 
     return (
       <View {...containerProps}>
         <ScrollView
+          {...webScrollProps}
           ref={c => {
             this.scrollView = c;
           }}
-          onScrollBeginDrag={this._onScrollBegin}
-          onScrollEndDrag={this._onScrollEndDrag}
-          onMomentumScrollBegin={this._onMomentumBegin}
-          onMomentumScrollEnd={this._onScrollEnd}
+          onScrollBeginDrag={webScrollProps ? undefined : this._onScrollBegin}
+          onScrollEndDrag={webScrollProps ? undefined : this._onScrollEndDrag}
+          onMomentumScrollBegin={
+            webScrollProps ? undefined : this._onMomentumBegin
+          }
+          onMomentumScrollEnd={webScrollProps ? undefined : this._onScrollEnd}
           onScroll={this._onScroll}
           alwaysBounceHorizontal={false}
           alwaysBounceVertical={false}

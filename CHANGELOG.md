@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0-beta.1]
+
+### Fixed
+- Fix autoplay stalling on React Native Web. The carousel now settles based on the last observed scroll position after scrolling goes quiet, rather than waiting for native drag or momentum events. Autoplay pauses during touch interaction and resumes after scrolling settles.
+
 ## [0.2.0-beta.0]
 
 ### Changed

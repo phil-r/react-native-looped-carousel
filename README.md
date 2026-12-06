@@ -8,7 +8,15 @@ Based on [react-native framework](https://github.com/facebook/react-native/) by 
 
 ## Demo
 
-[Open the Expo SDK 58 Snack](https://snack.expo.dev/@phil/looped-carousel-beta). It uses `0.2.0-beta.0` and shows swipe wrapping and `animateToPage()` navigation. You can also [run the example locally](#run-the-expo-go-example).
+These Expo SDK 58 Snacks use `react-native-looped-carousel@0.2.0-beta.1`:
+
+- [Simple](https://snack.expo.dev/@phil/carousel-simple-example): autoplay and swipe wrapping.
+- [Modal](https://snack.expo.dev/@phil/carousel-modal-example): open a carousel in a modal.
+- [Arrows](https://snack.expo.dev/@phil/carousel-arrow-example): arrow navigation without looping.
+- [Dynamic content](https://snack.expo.dev/@phil/carousel-dynamic-content-example): add and remove slides.
+- [Animate to page](https://snack.expo.dev/@phil/carousel-animate-to-page-example): jump to a slide with `animateToPage()`.
+
+You can also [run the example locally](#run-the-expo-go-example).
 
 ![demo gif](https://user-images.githubusercontent.com/577316/37863420-40c62c8c-2f5e-11e8-8eb4-23b8e7ea499e.gif)
 
@@ -17,7 +25,7 @@ Based on [react-native framework](https://github.com/facebook/react-native/) by 
 To try the beta in a modern React Native app:
 
 ```sh
-npm install react-native-looped-carousel@0.2.0-beta.0
+npm install react-native-looped-carousel@0.2.0-beta.1
 ```
 
 Installing without a version still gives you the stable release (`0.1.13`).
@@ -25,10 +33,10 @@ Installing without a version still gives you the stable release (`0.1.13`).
 To try this checkout in an existing React Native app, run `bun pm pack` from the repository root, then install the tarball from your app directory using your app's package manager:
 
 ```sh
-npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.0.tgz
+npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.1.tgz
 ```
 
-The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1.
+The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1. The `beta.1` fix for autoplay stalling on React Native Web was verified in Chromium.
 
 Use the import shown in [Usage](#usage). After changing the library, pack and reinstall it, then restart Metro.
 
