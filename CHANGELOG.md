@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0-beta.4]
+## [0.2.0]
 
 - Support React 18.2+ and 19, and React Native `>=0.76 <1`
 - Ship TypeScript declarations, including `CarouselProps` and `CarouselRef`

@@ -24,13 +24,11 @@ You can also [run the example locally](#run-the-expo-go-example).
 
 ## Install in a plain React Native app
 
-Install `0.2.0-beta.4` in a modern React Native app with:
+Install `0.2.0` in a modern React Native app with:
 
 ```sh
-npm install react-native-looped-carousel@0.2.0-beta.4
+npm install react-native-looped-carousel
 ```
-
-Installing without a version still gives you the stable release (`0.1.13`).
 
 To try this checkout in an existing React Native app, install the development dependencies and pack it from the repository root. `npm pack` builds the ES module JavaScript and TypeScript declarations before creating the tarball:
 
@@ -42,10 +40,10 @@ npm pack
 Install the tarball from your app directory using your app's package manager:
 
 ```sh
-npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.4.tgz
+npm install /absolute/path/to/react-native-looped-carousel-0.2.0.tgz
 ```
 
-The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1.
+Version 0.2.0 requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1.
 
 This package ships ES modules; use the `import` shown in [Usage](#usage). If Metro cannot resolve the package, check that the installed copy contains `dist/index.js`. After changing the library, build and reinstall the local copy (or repack and reinstall the tarball), then restart Metro with a cleared cache.
 
