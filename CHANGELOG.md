@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0-beta.2]
+
+### Fixed
+- On React Native Web, a swipe or trackpad fling in a two-slide loop can overshoot the neighboring slide and reach the outer copy of the starting slide. The carousel now settles on the skipped slide and resumes autoplay if enabled, instead of snapping back to the starting slide.
+
 ## [0.2.0-beta.1]
 
 ### Fixed

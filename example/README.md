@@ -20,11 +20,11 @@ After editing the library, stop Metro, rerun `bun install --frozen-lockfile` in 
 
 ## Run in Expo Snack
 
-The [five original demos](../README.md#demo) now run on SDK 58. Their sources are in [`snacks/`](snacks/). Once `0.2.0-beta.1` is published, select SDK 58, copy the demo source into `App.js`, and add these dependencies:
+The [five original demos](../README.md#demo) now run on SDK 58. Their sources are in [`snacks/`](snacks/). Once `0.2.0-beta.2` is published, select SDK 58, copy the demo source into `App.js`, and add these dependencies:
 
 | Package | Version |
 | --- | --- |
-| `react-native-looped-carousel` | `0.2.0-beta.1` |
+| `react-native-looped-carousel` | `0.2.0-beta.2` |
 | `react-native-safe-area-context` | `~5.11.1` |
 
 In Snack’s `package.json`, include the `~`. The editor compares the declared dependency string to the SDK recommendation, so `5.11.1` alone triggers a warning.

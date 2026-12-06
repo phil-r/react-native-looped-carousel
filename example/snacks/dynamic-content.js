@@ -1,4 +1,4 @@
-// Expo Snack SDK 58: react-native-looped-carousel@0.2.0-beta.1,
+// Expo Snack SDK 58: react-native-looped-carousel@0.2.0-beta.2,
 // react-native-safe-area-context@~5.11.1
 import { useEffect, useRef, useState } from 'react';
 import { Button, StyleSheet, Text, View } from 'react-native';

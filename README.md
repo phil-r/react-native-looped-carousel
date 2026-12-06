@@ -2,13 +2,13 @@
 [![NPM version](https://img.shields.io/npm/v/react-native-looped-carousel.svg)](https://www.npmjs.com/package/react-native-looped-carousel)
 [![CI](https://github.com/phil-r/react-native-looped-carousel/actions/workflows/ci.yml/badge.svg)](https://github.com/phil-r/react-native-looped-carousel/actions/workflows/ci.yml)
 
-An "infinite" carousel built on React Native's `ScrollView` for iOS and Android.
+A looping carousel built on React Native's `ScrollView` for iOS and Android. The carousel wraps between the first and last slides when scrolling settles; it does not scroll continuously past the ends of the native scroll view.
 
 Based on [react-native framework](https://github.com/facebook/react-native/) by Facebook.
 
 ## Demo
 
-These Expo SDK 58 Snacks use `react-native-looped-carousel@0.2.0-beta.1`:
+Try the carousel in these Expo SDK 58 Snacks:
 
 - [Simple](https://snack.expo.dev/@phil/carousel-simple-example): autoplay and swipe wrapping.
 - [Modal](https://snack.expo.dev/@phil/carousel-modal-example): open a carousel in a modal.
@@ -25,7 +25,7 @@ You can also [run the example locally](#run-the-expo-go-example).
 To try the beta in a modern React Native app:
 
 ```sh
-npm install react-native-looped-carousel@0.2.0-beta.1
+npm install react-native-looped-carousel@0.2.0-beta.2
 ```
 
 Installing without a version still gives you the stable release (`0.1.13`).
@@ -33,10 +33,10 @@ Installing without a version still gives you the stable release (`0.1.13`).
 To try this checkout in an existing React Native app, run `bun pm pack` from the repository root, then install the tarball from your app directory using your app's package manager:
 
 ```sh
-npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.1.tgz
+npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.2.tgz
 ```
 
-The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1. The `beta.1` fix for autoplay stalling on React Native Web was verified in Chromium.
+The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1. The `beta.1` fix for autoplay stalling on React Native Web was verified in Chromium. `beta.2` addresses a separate two-slide loop issue on web: if a swipe or trackpad fling overshoots the neighboring slide and reaches the outer copy of the starting slide, the carousel settles on the skipped slide instead of snapping back.
 
 Use the import shown in [Usage](#usage). After changing the library, pack and reinstall it, then restart Metro.
 
@@ -80,7 +80,7 @@ onAnimateNextPage | func | null | callback that is called with 0-based Id of the
 onPageBeingChanged | func | null | callback that is called when scroll start with 0-based Id of the next page
 swipe | bool | true | motion control for Swipe
 keyboardShouldPersistTaps | [`ScrollView` option](https://reactnative.dev/docs/scrollview#keyboardshouldpersisttaps) | React Native default (`'never'`) | controls whether taps dismiss the keyboard when it is open
-isLooped | bool | true | if it's possible to scroll infinitely
+isLooped | bool | true | wraps between the first and last slides
 **Pagination** | --- | --- | ---
 pageInfo | boolean | false | shows `{currentPage} / {totalNumberOfPages}` pill at the bottom
 pageInfoBackgroundColor | string | 'rgba(0, 0, 0, 0.25)' | background color for pageInfo

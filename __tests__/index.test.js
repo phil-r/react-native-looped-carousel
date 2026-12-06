@@ -456,6 +456,219 @@ test('web scroll without drag or momentum events restarts autoplay from the sett
   }
 });
 
+test.each([
+  { start: 1, offsets: [959.5], touch: false },
+  { start: 0, offsets: [0], touch: false },
+  { start: 1, offsets: [440, 640, 800, 960], touch: true },
+  { start: 0, offsets: [0], touch: true }
+])(
+  'web two-slide loop advances at the matching outer slot from page $start (touch: $touch)',
+  async ({ start, offsets, touch }) => {
+    const ref = React.createRef();
+    const onAnimateNextPage = mock();
+    native.Platform.OS = 'web';
+    nodeMock.timers.enable({ apis: ['Date', 'setTimeout'] });
+    try {
+      await render(
+        timedCarousel({
+          delay: 400,
+          count: 2,
+          currentPage: start,
+          isLooped: true,
+          onAnimateNextPage,
+          ref
+        })
+      );
+      await layout();
+      await tick(1);
+      const { props } = getScrollView();
+      await act(async () =>
+        props.onScroll(scrollEvent(start === 0 ? 640 : 320))
+      );
+      await tick(389);
+
+      if (touch) await act(async () => props.onTouchStart());
+      for (const x of offsets) {
+        await act(async () => {
+          if (!touch) props.onWheel({ deltaX: start === 0 ? -1000 : 1000 });
+          props.onScroll(scrollEvent(x));
+        });
+        await tick(90);
+        if (touch && x === offsets[0]) {
+          await tick(400);
+          expect(ref.current.getCurrentPage()).toBe(start);
+          await act(async () =>
+            props.onTouchEnd({ nativeEvent: { touches: [] } })
+          );
+        }
+      }
+      if (!touch) {
+        // Trackpad momentum can keep sending wheel events after reaching the wall.
+        await act(async () =>
+          props.onWheel({ deltaX: start === 0 ? -12 : 12 })
+        );
+        await tick(90);
+      }
+      expect(ref.current.getCurrentPage()).toBe(start);
+      expect(onAnimateNextPage.mock.calls).toEqual([]);
+      await tick(150);
+      const next = 1 - start;
+      const nextOffset = next === 0 ? 640 : 320;
+      expect(ref.current.getCurrentPage()).toBe(next);
+      expect(scrollTo.mock.calls.at(-1)).toEqual([
+        { x: nextOffset, y: 0, animated: false }
+      ]);
+      expect(onAnimateNextPage.mock.calls).toEqual([[next]]);
+
+      await act(async () => props.onScroll(scrollEvent(nextOffset)));
+      await tick(399);
+      expect(ref.current.getCurrentPage()).toBe(next);
+      await tick(1);
+      expect(onAnimateNextPage.mock.calls).toEqual([[next], [start]]);
+    } finally {
+      nodeMock.timers.reset();
+      native.Platform.OS = 'ios';
+    }
+  }
+);
+
+test.each([
+  { name: 'interior', offset: 640, event: { deltaX: 12 } },
+  { name: 'inward', offset: 960, event: { deltaX: -12 } },
+  {
+    name: 'canceled',
+    offset: 960,
+    event: { deltaX: 12, defaultPrevented: true }
+  },
+  { name: 'zoom', offset: 960, event: { deltaX: 12, ctrlKey: true } },
+  { name: 'vertical', offset: 960, event: { deltaY: 12 } }
+])(
+  'web loop settles and rearms autoplay on time after $name wheel input without scrolling',
+  async ({ offset, event }) => {
+    const ref = React.createRef();
+    const onAnimateNextPage = mock();
+    native.Platform.OS = 'web';
+    nodeMock.timers.enable({ apis: ['Date', 'setTimeout'] });
+    try {
+      await render(
+        timedCarousel({
+          count: 2,
+          currentPage: 1,
+          delay: 400,
+          isLooped: true,
+          onAnimateNextPage,
+          ref
+        })
+      );
+      await layout();
+      await tick(1);
+      const { props } = getScrollView();
+      await act(async () => props.onScroll(scrollEvent(320)));
+      await act(async () => {
+        props.onWheel({ deltaX: 640 });
+        props.onScroll(scrollEvent(offset));
+      });
+      await tick(100);
+      await act(async () => props.onWheel(event));
+      await tick(49);
+      expect(ref.current.getCurrentPage()).toBe(1);
+      await tick(1);
+      expect(ref.current.getCurrentPage()).toBe(0);
+      expect(onAnimateNextPage.mock.calls).toEqual([[0]]);
+
+      await act(async () => props.onScroll(scrollEvent(640)));
+      await tick(399);
+      expect(ref.current.getCurrentPage()).toBe(0);
+      await tick(1);
+      expect(onAnimateNextPage.mock.calls).toEqual([[0], [1]]);
+    } finally {
+      nodeMock.timers.reset();
+      native.Platform.OS = 'ios';
+    }
+  }
+);
+
+test.each([
+  { offset: 960, wheel: false },
+  { offset: 950, wheel: true },
+  { offset: 320, wheel: true }
+])(
+  'web two-slide loop preserves ordinary same-page settles ($offset, wheel: $wheel)',
+  async ({ offset, wheel }) => {
+    const ref = React.createRef();
+    const onAnimateNextPage = mock();
+    native.Platform.OS = 'web';
+    nodeMock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      await render(
+        timedCarousel({
+          count: 2,
+          currentPage: 1,
+          delay: 1000,
+          isLooped: true,
+          onAnimateNextPage,
+          ref
+        })
+      );
+      await layout();
+      await tick(1);
+      const { props } = getScrollView();
+      await act(async () => props.onScroll(scrollEvent(320)));
+      await act(async () => {
+        if (wheel) props.onWheel({ deltaX: 400 });
+        props.onScroll(scrollEvent(400));
+        props.onScroll(scrollEvent(offset));
+      });
+      await tick(150);
+      expect(ref.current.getCurrentPage()).toBe(1);
+      expect(onAnimateNextPage.mock.calls).toEqual([]);
+      expect(scrollTo.mock.calls.at(-1)).toEqual([
+        { x: 320, y: 0, animated: false }
+      ]);
+    } finally {
+      nodeMock.timers.reset();
+      native.Platform.OS = 'ios';
+    }
+  }
+);
+
+test('a web two-slide loop keeps its animated selection at the matching outer slot', async () => {
+  const ref = React.createRef();
+  const onAnimateNextPage = mock();
+  native.Platform.OS = 'web';
+  nodeMock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await render(
+      timedCarousel({
+        count: 2,
+        currentPage: 1,
+        delay: 1000,
+        isLooped: true,
+        onAnimateNextPage,
+        ref
+      })
+    );
+    await layout();
+    await tick(1);
+    const { props } = getScrollView();
+    await act(async () => props.onScroll(scrollEvent(320)));
+    await act(async () => ref.current.animateToPage(0));
+    await act(async () => {
+      props.onWheel({ deltaX: -1000 });
+      props.onScroll(scrollEvent(0));
+    });
+    await tick(150);
+    expect(ref.current.getCurrentPage()).toBe(0);
+    expect(onAnimateNextPage.mock.calls).toEqual([[0]]);
+    expect(scrollTo.mock.calls.at(-1)).toEqual([
+      { x: 640, y: 0, animated: false }
+    ]);
+  } finally {
+    nodeMock.timers.reset();
+    native.Platform.OS = 'ios';
+  }
+});
+
 test('web touch scrolling does not settle or autoplay while the finger is held', async () => {
   const ref = React.createRef();
   native.Platform.OS = 'web';

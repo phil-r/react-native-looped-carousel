@@ -318,8 +318,31 @@ export default class Carousel extends Component {
     this._settleScroll(offset);
   };
 
+  /** Returns the outward direction at a two-slide loop wall matching the selected page. */
+  _getSamePageWallDirection = offset => {
+    const {
+      childrenLength,
+      currentPage,
+      size: { width }
+    } = this.state;
+    if (
+      this.animatedTarget !== undefined ||
+      !this.props.swipe ||
+      childrenLength !== 2 ||
+      !this._hasLoopClones(childrenLength)
+    ) {
+      return 0;
+    }
+
+    const tolerance = Math.min(1, width / 4);
+    if (currentPage === 0 && Math.abs(offset) <= tolerance) return -1;
+    if (currentPage === 1 && Math.abs(offset - 3 * width) <= tolerance)
+      return 1;
+    return 0;
+  };
+
   /** Settles a drag or programmatic scroll using a validated offset. */
-  _settleScroll = offset => {
+  _settleScroll = (offset, webBoundaryGesture = false) => {
     // Native scroll offsets are reported in DIP but can be rounded to pixels.
     const tolerance = 1 / PixelRatio.get();
     const isAlignedWith = target =>
@@ -339,8 +362,14 @@ export default class Carousel extends Component {
     }
 
     this._clearReleaseSettle();
-    const page = this._calculateCurrentPage(offset);
-    const samePage = page === this.state.currentPage;
+    let page = this._calculateCurrentPage(offset);
+    const { currentPage } = this.state;
+    if (webBoundaryGesture && this._getSamePageWallDirection(offset)) {
+      // A fling can overshoot the neighbor and hit the outer copy of the
+      // starting page. Finish at the skipped neighbor instead of doing nothing.
+      page = 1 - page;
+    }
+    const samePage = page === currentPage;
     const aligned = isAlignedWith(this._getCriticalOffset(page));
     // Native may emit a scroll-end event for an instant jump. Once aligned,
     // only a real drag or a pending animation needs to rearm autoplay.
@@ -383,6 +412,13 @@ export default class Carousel extends Component {
         this.animatedTarget !== undefined ||
         currentOffset !== this._getCriticalOffset(this.state.currentPage))
     ) {
+      if (
+        this.animatedTarget === undefined &&
+        (this.isWebTouching ||
+          Date.now() - this.lastWebWheel < WEB_SCROLL_QUIET_PERIOD)
+      ) {
+        this.webBoundaryGesture = true;
+      }
       this.webScrollOffset = currentOffset;
       this._clearTimer();
       this._scheduleWebSettle();
@@ -396,6 +432,21 @@ export default class Carousel extends Component {
       if (this.props.onPageBeingChanged) {
         this.props.onPageBeingChanged(this.nextPage);
       }
+    }
+  };
+
+  _onWebWheel = event => {
+    if (event.defaultPrevented || event.ctrlKey) return;
+    const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+    if (!Number.isFinite(delta) || delta === 0) return;
+    this.lastWebWheel = Date.now();
+    // At the wall, outward momentum may continue without moving the strip.
+    // Wheel input anywhere else must not delay the snap or autoplay.
+    if (
+      this.webBoundaryGesture &&
+      this._getSamePageWallDirection(this.webScrollOffset) === Math.sign(delta)
+    ) {
+      this._scheduleWebSettle();
     }
   };
 
@@ -423,8 +474,9 @@ export default class Carousel extends Component {
     if (this.isWebTouching) return;
     this.webScrollTimer = setTimeout(() => {
       const offset = this.webScrollOffset;
+      const boundaryGesture = this.webBoundaryGesture;
       this._clearWebScroll();
-      if (this._canScroll()) this._settleScroll(offset);
+      if (this._canScroll()) this._settleScroll(offset, boundaryGesture);
     }, WEB_SCROLL_QUIET_PERIOD);
   };
 
@@ -432,6 +484,8 @@ export default class Carousel extends Component {
     clearTimeout(this.webScrollTimer);
     const hadScroll = this.webScrollOffset !== undefined;
     this.webScrollOffset = undefined;
+    this.webBoundaryGesture = false;
+    this.lastWebWheel = undefined;
     return hadScroll;
   };
 
@@ -807,6 +861,10 @@ export default class Carousel extends Component {
     const { size, childrenLength } = this.state;
     const webScrollProps = Platform.OS === 'web' && {
       scrollEventThrottle: 16,
+      onWheel:
+        childrenLength === 2 && this._hasLoopClones(childrenLength)
+          ? this._onWebWheel
+          : undefined,
       onTouchStart: this._onWebTouchStart,
       onTouchEnd: this._onWebTouchEnd,
       onTouchCancel: this._onWebTouchEnd
