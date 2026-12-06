@@ -26,6 +26,7 @@ let reduceMotionChanged;
 let removeReduceMotionSubscription;
 let root;
 let scrollTo;
+let webNode;
 let previousActEnvironment;
 beforeEach(() => {
   previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
@@ -38,11 +39,16 @@ beforeEach(() => {
       return { remove: removeReduceMotionSubscription };
     });
   AccessibilityInfo.isReduceMotionEnabled.mockReset().mockResolvedValue(false);
-  scrollTo = mock();
+  webNode = undefined;
+  scrollTo = mock(({ x, animated }) => {
+    if (webNode && !animated) webNode.scrollLeft = x;
+  });
   root = createRoot({
     textComponentTypes: [Text],
     createRefValue: node =>
-      node.type === ScrollView ? { scrollTo } : undefined
+      node.type === ScrollView
+        ? { scrollTo, getScrollableNode: () => webNode }
+        : undefined
   });
 });
 afterEach(async () => {
@@ -381,7 +387,9 @@ const timedCarousel = ({
   count = 3,
   currentPage = 0,
   isLooped = false,
+  swipe,
   onAnimateNextPage,
+  onPageBeingChanged,
   ref
 } = {}) => (
   <Carousel
@@ -389,7 +397,9 @@ const timedCarousel = ({
     delay={delay}
     currentPage={currentPage}
     isLooped={isLooped}
+    swipe={swipe}
     onAnimateNextPage={onAnimateNextPage}
+    onPageBeingChanged={onPageBeingChanged}
   >
     {Array.from({ length: count }, (_, i) => (
       <Text key={i}>{i}</Text>
@@ -456,218 +466,370 @@ test('web scroll without drag or momentum events restarts autoplay from the sett
   }
 });
 
-test.each([
-  { start: 1, offsets: [959.5], touch: false },
-  { start: 0, offsets: [0], touch: false },
-  { start: 1, offsets: [440, 640, 800, 960], touch: true },
-  { start: 0, offsets: [0], touch: true }
-])(
-  'web two-slide loop advances at the matching outer slot from page $start (touch: $touch)',
-  async ({ start, offsets, touch }) => {
-    const ref = React.createRef();
-    const onAnimateNextPage = mock();
+const testWebLoop = (name, check) => {
+  test(name, async () => {
     native.Platform.OS = 'web';
     nodeMock.timers.enable({ apis: ['Date', 'setTimeout'] });
     try {
-      await render(
-        timedCarousel({
-          delay: 400,
-          count: 2,
-          currentPage: start,
-          isLooped: true,
-          onAnimateNextPage,
-          ref
-        })
-      );
-      await layout();
-      await tick(1);
-      const { props } = getScrollView();
-      await act(async () =>
-        props.onScroll(scrollEvent(start === 0 ? 640 : 320))
-      );
-      await tick(389);
-
-      if (touch) await act(async () => props.onTouchStart());
-      for (const x of offsets) {
-        await act(async () => {
-          if (!touch) props.onWheel({ deltaX: start === 0 ? -1000 : 1000 });
-          props.onScroll(scrollEvent(x));
-        });
-        await tick(90);
-        if (touch && x === offsets[0]) {
-          await tick(400);
-          expect(ref.current.getCurrentPage()).toBe(start);
-          await act(async () =>
-            props.onTouchEnd({ nativeEvent: { touches: [] } })
+      await check(async (currentPage = 1, carouselProps = {}) => {
+        const ref = React.createRef();
+        const changed = mock();
+        const predicted = mock();
+        webNode = {
+          scrollLeft: 0,
+          scrollWidth: 1280,
+          clientWidth: 320,
+          scroll: mock(({ left }) => {
+            webNode.scrollLeft = left;
+          })
+        };
+        const update = props =>
+          render(
+            timedCarousel({
+              count: 2,
+              delay: 400,
+              currentPage,
+              ref,
+              isLooped: true,
+              onAnimateNextPage: changed,
+              onPageBeingChanged: predicted,
+              ...carouselProps,
+              ...props
+            })
           );
+        await update();
+        await layout();
+        await tick(1);
+        const props = () => getScrollView().props;
+        const scroll = (x = webNode.scrollLeft) =>
+          act(async () => {
+            webNode.scrollLeft = x;
+            props().onScroll(scrollEvent(x));
+          });
+        const wheel = (event, movedTo) =>
+          act(async () => {
+            // Chromium can apply the delta before delivering a wheel listener.
+            if (movedTo !== undefined) webNode.scrollLeft = movedTo;
+            props().onWheel(
+              typeof event === 'number' ? { deltaX: event } : event
+            );
+          });
+        const page = () => ref.current.getCurrentPage();
+        await scroll();
+        predicted.mockClear();
+        return { changed, page, predicted, props, ref, scroll, update, wheel };
+      });
+    } finally {
+      nodeMock.timers.reset();
+      native.Platform.OS = 'ios';
+    }
+  });
+};
+
+for (const start of [0, 1]) {
+  const delta = start === 1 ? 734 : -734;
+  const wall = start === 1 ? 960 : 0;
+  const inner = start === 1 ? 320 : 640;
+  testWebLoop(
+    `rebases isolated wheel overshoot from page ${start} without an early commit`,
+    async setup => {
+      const { changed, page, predicted, scroll, wheel } = await setup(start);
+      await tick(389);
+      await wheel(delta, wall);
+      await scroll(wall);
+      expect(webNode.scroll.mock.calls).toEqual([
+        [{ left: inner, behavior: 'instant' }]
+      ]);
+      const predictions = predicted.mock.calls.slice();
+      await scroll(); // Duplicate feedback from the instant rebase.
+      expect(predicted.mock.calls).toEqual(predictions);
+      await tick(149);
+      expect(page()).toBe(start);
+      expect(changed.mock.calls).toEqual([]);
+      await tick(1);
+      expect(page()).toBe(1 - start);
+      expect(changed.mock.calls).toEqual([[1 - start]]);
+      await scroll(); // Feedback from the canonical settle.
+      await tick(399);
+      expect(page()).toBe(1 - start);
+      await tick(1);
+      expect(changed.mock.calls).toEqual([[1 - start], [start]]);
+    }
+  );
+
+  testWebLoop(
+    `rolling packets pass the wall repeatedly without forcing a page change (${start})`,
+    async setup => {
+      const { changed, page, predicted, scroll, wheel } = await setup(start);
+      const direction = Math.sign(delta);
+      for (let cycle = 0; cycle < 3; cycle += 1) {
+        for (const distance of [300, 600, 640]) {
+          await wheel(300 * direction);
+          await scroll(inner + direction * distance);
+          await tick(30);
         }
+        expect(webNode.scrollLeft).toBe(inner);
+        expect(page()).toBe(start);
       }
-      if (!touch) {
-        // Trackpad momentum can keep sending wheel events after reaching the wall.
-        await act(async () =>
-          props.onWheel({ deltaX: start === 0 ? -12 : 12 })
-        );
-        await tick(90);
-      }
-      expect(ref.current.getCurrentPage()).toBe(start);
-      expect(onAnimateNextPage.mock.calls).toEqual([]);
-      await tick(150);
-      const next = 1 - start;
-      const nextOffset = next === 0 ? 640 : 320;
-      expect(ref.current.getCurrentPage()).toBe(next);
-      expect(scrollTo.mock.calls.at(-1)).toEqual([
-        { x: nextOffset, y: 0, animated: false }
+      expect(webNode.scroll.mock.calls).toHaveLength(3);
+      expect(predicted.mock.calls.flat()).toEqual([
+        1 - start,
+        start,
+        1 - start,
+        start,
+        1 - start,
+        start
       ]);
-      expect(onAnimateNextPage.mock.calls).toEqual([[next]]);
-
-      await act(async () => props.onScroll(scrollEvent(nextOffset)));
-      await tick(399);
-      expect(ref.current.getCurrentPage()).toBe(next);
-      await tick(1);
-      expect(onAnimateNextPage.mock.calls).toEqual([[next], [start]]);
-    } finally {
-      nodeMock.timers.reset();
-      native.Platform.OS = 'ios';
+      await tick(150);
+      expect(page()).toBe(start);
+      expect(changed.mock.calls).toEqual([]);
     }
+  );
+}
+
+testWebLoop(
+  'rebases at a fractional right edge before wheel input goes quiet',
+  async setup => {
+    const { changed, page, scroll, wheel } = await setup();
+    await wheel(300);
+    await scroll(620);
+    await tick(30);
+    await wheel(400);
+    await scroll(959.125); // The DOM widths report an edge of 960.
+    expect(webNode.scroll.mock.calls).toEqual([
+      [{ left: 320, behavior: 'instant' }]
+    ]);
+    expect(page()).toBe(1);
+    expect(changed.mock.calls).toEqual([]);
   }
 );
 
-test.each([
-  { name: 'interior', offset: 640, event: { deltaX: 12 } },
-  { name: 'inward', offset: 960, event: { deltaX: -12 } },
-  {
-    name: 'canceled',
-    offset: 960,
-    event: { deltaX: 12, defaultPrevented: true }
-  },
-  { name: 'zoom', offset: 960, event: { deltaX: 12, ctrlKey: true } },
-  { name: 'vertical', offset: 960, event: { deltaY: 12 } }
-])(
-  'web loop settles and rearms autoplay on time after $name wheel input without scrolling',
-  async ({ offset, event }) => {
-    const ref = React.createRef();
-    const onAnimateNextPage = mock();
-    native.Platform.OS = 'web';
-    nodeMock.timers.enable({ apis: ['Date', 'setTimeout'] });
-    try {
-      await render(
-        timedCarousel({
-          count: 2,
-          currentPage: 1,
-          delay: 400,
-          isLooped: true,
-          onAnimateNextPage,
-          ref
-        })
-      );
-      await layout();
-      await tick(1);
-      const { props } = getScrollView();
-      await act(async () => props.onScroll(scrollEvent(320)));
-      await act(async () => {
-        props.onWheel({ deltaX: 640 });
-        props.onScroll(scrollEvent(offset));
-      });
+for (const laterOffset of [320, 319, 321]) {
+  testWebLoop(
+    `does not force a skipped neighbor after a later wheel packet (${laterOffset})`,
+    async setup => {
+      const { changed, page, scroll, wheel } = await setup();
+      await wheel(734);
+      await scroll(960);
       await tick(100);
-      await act(async () => props.onWheel(event));
-      await tick(49);
-      expect(ref.current.getCurrentPage()).toBe(1);
-      await tick(1);
-      expect(ref.current.getCurrentPage()).toBe(0);
-      expect(onAnimateNextPage.mock.calls).toEqual([[0]]);
-
-      await act(async () => props.onScroll(scrollEvent(640)));
-      await tick(399);
-      expect(ref.current.getCurrentPage()).toBe(0);
-      await tick(1);
-      expect(onAnimateNextPage.mock.calls).toEqual([[0], [1]]);
-    } finally {
-      nodeMock.timers.reset();
-      native.Platform.OS = 'ios';
-    }
-  }
-);
-
-test.each([
-  { offset: 960, wheel: false },
-  { offset: 950, wheel: true },
-  { offset: 320, wheel: true }
-])(
-  'web two-slide loop preserves ordinary same-page settles ($offset, wheel: $wheel)',
-  async ({ offset, wheel }) => {
-    const ref = React.createRef();
-    const onAnimateNextPage = mock();
-    native.Platform.OS = 'web';
-    nodeMock.timers.enable({ apis: ['setTimeout'] });
-    try {
-      await render(
-        timedCarousel({
-          count: 2,
-          currentPage: 1,
-          delay: 1000,
-          isLooped: true,
-          onAnimateNextPage,
-          ref
-        })
-      );
-      await layout();
-      await tick(1);
-      const { props } = getScrollView();
-      await act(async () => props.onScroll(scrollEvent(320)));
-      await act(async () => {
-        if (wheel) props.onWheel({ deltaX: 400 });
-        props.onScroll(scrollEvent(400));
-        props.onScroll(scrollEvent(offset));
-      });
-      await tick(150);
-      expect(ref.current.getCurrentPage()).toBe(1);
-      expect(onAnimateNextPage.mock.calls).toEqual([]);
-      expect(scrollTo.mock.calls.at(-1)).toEqual([
-        { x: 320, y: 0, animated: false }
+      await wheel(-1);
+      if (laterOffset !== 320) await scroll(laterOffset);
+      await tick(100);
+      expect(scrollTo.mock.calls).toEqual([
+        [{ x: 320, y: 0, animated: false }]
       ]);
-    } finally {
-      nodeMock.timers.reset();
-      native.Platform.OS = 'ios';
+      await tick(50);
+      expect(page()).toBe(1);
+      expect(changed.mock.calls).toEqual([]);
     }
+  );
+}
+
+testWebLoop(
+  'does not force a skipped neighbor after post-rebase movement alone',
+  async setup => {
+    const { changed, scroll, wheel } = await setup();
+    await wheel(734);
+    await scroll(960);
+    await scroll(319);
+    await tick(150);
+    expect(changed.mock.calls).toEqual([]);
   }
 );
 
-test('a web two-slide loop keeps its animated selection at the matching outer slot', async () => {
-  const ref = React.createRef();
-  const onAnimateNextPage = mock();
-  native.Platform.OS = 'web';
-  nodeMock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    await render(
-      timedCarousel({
-        count: 2,
-        currentPage: 1,
-        delay: 1000,
-        isLooped: true,
-        onAnimateNextPage,
-        ref
+testWebLoop(
+  'uses the physical edge and live quiet offset, not a width estimate or a stale event',
+  async setup => {
+    const { changed, scroll, wheel } = await setup();
+    webNode.scrollWidth = 1282;
+    await wheel(400);
+    await scroll(960);
+    expect(webNode.scroll).not.toHaveBeenCalled();
+    await wheel(40);
+    await scroll(962);
+    expect(webNode.scroll.mock.calls).toEqual([
+      [{ left: 322, behavior: 'instant' }]
+    ]);
+    webNode.scrollLeft = 640;
+    await tick(150);
+    expect(changed.mock.calls).toEqual([[0]]);
+  }
+);
+
+testWebLoop(
+  'touch can pass the wall and reverse without settling until release',
+  async setup => {
+    const { changed, page, props, scroll } = await setup();
+    await act(async () =>
+      props().onTouchStart({
+        nativeEvent: { touches: [{ clientX: 250, clientY: 40 }] }
       })
     );
-    await layout();
-    await tick(1);
-    const { props } = getScrollView();
-    await act(async () => props.onScroll(scrollEvent(320)));
-    await act(async () => ref.current.animateToPage(0));
-    await act(async () => {
-      props.onWheel({ deltaX: -1000 });
-      props.onScroll(scrollEvent(0));
-    });
+    await act(async () =>
+      props().onTouchMove({
+        nativeEvent: { touches: [{ clientX: 100, clientY: 40 }] }
+      })
+    );
+    await scroll(960);
+    expect(webNode.scrollLeft).toBe(320);
+    await scroll(540);
+    await scroll(510);
+    await tick(500);
+    expect(page()).toBe(1);
+    expect(changed.mock.calls).toEqual([]);
+    await act(async () => props().onTouchEnd({ nativeEvent: { touches: [] } }));
     await tick(150);
-    expect(ref.current.getCurrentPage()).toBe(0);
-    expect(onAnimateNextPage.mock.calls).toEqual([[0]]);
-    expect(scrollTo.mock.calls.at(-1)).toEqual([
-      { x: 640, y: 0, animated: false }
-    ]);
-  } finally {
-    nodeMock.timers.reset();
-    native.Platform.OS = 'ios';
+    expect(changed.mock.calls).toEqual([[0]]);
   }
+);
+
+for (const [name, event] of [
+  ['vertical', { deltaY: 12 }],
+  ['mostly vertical', { deltaX: 1, deltaY: 12 }],
+  ['zoom', { deltaX: 12, ctrlKey: true }],
+  ['canceled', { deltaX: 12, defaultPrevented: true }],
+  [
+    'nested',
+    {
+      deltaX: 12,
+      target: {
+        scrollWidth: 500,
+        clientWidth: 250,
+        style: { overflowX: 'auto' }
+      }
+    }
+  ]
+]) {
+  testWebLoop(
+    `does not restart quiet time for ${name} wheel input`,
+    async setup => {
+      const { changed, scroll, wheel } = await setup();
+      await wheel(734);
+      await scroll(960);
+      await tick(100);
+      if (event.target) event.target.parentElement = webNode;
+      await wheel(event);
+      await tick(50);
+      expect(changed.mock.calls).toEqual([[0]]);
+    }
+  );
+}
+
+testWebLoop(
+  'pure programmatic movement cannot rebase an outer slot',
+  async setup => {
+    const { changed, ref, scroll } = await setup();
+    await act(async () => ref.current.animateToPage(0));
+    await scroll(0);
+    expect(webNode.scroll).not.toHaveBeenCalled();
+    await tick(150);
+    expect(changed.mock.calls).toEqual([[0]]);
+    expect(webNode.scrollLeft).toBe(640);
+  }
+);
+
+testWebLoop(
+  'waits for movement beyond the Add Page command before claiming a wheel burst',
+  async setup => {
+    const { changed, page, ref, scroll, update, wheel } = await setup(0, {
+      count: 1
+    });
+    await update({ count: 2 });
+    await tick(1);
+    await act(async () => ref.current.animateToPage(1));
+    await wheel(734);
+    await scroll(0); // Echo of the opening instant jump, not wheel motion.
+    await scroll(120); // Still inside the smooth command's trajectory.
+    expect(webNode.scroll).not.toHaveBeenCalled();
+    await wheel(734, 960);
+    await scroll(960);
+    expect(webNode.scroll.mock.calls).toEqual([
+      [{ left: 320, behavior: 'instant' }]
+    ]);
+    await wheel(260, 640);
+    await scroll(640);
+    await tick(149);
+    expect(page()).toBe(1);
+    await tick(1);
+    expect(changed.mock.calls).toEqual([[1], [0]]);
+  }
+);
+
+testWebLoop(
+  'keeps isolated overshoot compatibility once Add Page is visibly aligned',
+  async setup => {
+    const { changed, ref, scroll, update, wheel } = await setup(0, {
+      count: 1
+    });
+    await update({ count: 2 });
+    await tick(1);
+    await act(async () => ref.current.animateToPage(1));
+    await scroll(320); // Smooth target is reached, but its quiet timer is still pending.
+    await tick(40);
+    await wheel(734, 960);
+    await scroll(960);
+    expect(webNode.scrollLeft).toBe(320);
+    await tick(150);
+    expect(changed.mock.calls).toEqual([[1], [0]]);
+  }
+);
+
+testWebLoop('a single exact cycle keeps its starting page', async setup => {
+  const { changed, scroll, wheel } = await setup();
+  await wheel(640, 960);
+  await scroll(960);
+  expect(webNode.scrollLeft).toBe(320);
+  await tick(150);
+  expect(changed).not.toHaveBeenCalled();
 });
+
+testWebLoop(
+  'an ancestor canceling a wheel cannot claim its scroll sample',
+  async setup => {
+    const { changed, props, scroll } = await setup();
+    await act(async () => {
+      const event = { deltaX: 734, defaultPrevented: false };
+      props().onWheel(event);
+      event.defaultPrevented = true;
+    });
+    await scroll(960);
+    expect(webNode.scroll).not.toHaveBeenCalled();
+    await tick(150);
+    expect(changed).not.toHaveBeenCalled();
+  }
+);
+
+for (const options of [{ isLooped: false }, { swipe: false }, { count: 3 }]) {
+  testWebLoop(
+    `does not register the wall behavior for ${JSON.stringify(options)}`,
+    async setup => {
+      const { props, scroll } = await setup(1, options);
+      expect(props().onWheel).toBeUndefined();
+      expect(props().onTouchMove).toBeUndefined();
+      await scroll(960);
+      expect(webNode.scroll).not.toHaveBeenCalled();
+    }
+  );
+}
+
+testWebLoop(
+  'real opposite wheel motion claims an in-flight animation',
+  async setup => {
+    const { changed, page, ref, scroll, wheel } = await setup();
+    await act(async () => ref.current.animateToPage(0));
+    await scroll(400);
+    await wheel(-600);
+    await scroll(0);
+    expect(webNode.scroll.mock.calls).toEqual([
+      [{ left: 640, behavior: 'instant' }]
+    ]);
+    await wheel(-220);
+    await scroll(320);
+    await tick(150);
+    expect(page()).toBe(1);
+    expect(changed.mock.calls).toEqual([[0], [1]]);
+  }
+);
 
 test('web touch scrolling does not settle or autoplay while the finger is held', async () => {
   const ref = React.createRef();

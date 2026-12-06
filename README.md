@@ -25,7 +25,7 @@ You can also [run the example locally](#run-the-expo-go-example).
 To try the beta in a modern React Native app:
 
 ```sh
-npm install react-native-looped-carousel@0.2.0-beta.2
+npm install react-native-looped-carousel@0.2.0-beta.3
 ```
 
 Installing without a version still gives you the stable release (`0.1.13`).
@@ -33,10 +33,10 @@ Installing without a version still gives you the stable release (`0.1.13`).
 To try this checkout in an existing React Native app, run `bun pm pack` from the repository root, then install the tarball from your app directory using your app's package manager:
 
 ```sh
-npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.2.tgz
+npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.3.tgz
 ```
 
-The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1. The `beta.1` fix for autoplay stalling on React Native Web was verified in Chromium. `beta.2` addresses a separate two-slide loop issue on web: if a swipe or trackpad fling overshoots the neighboring slide and reaches the outer copy of the starting slide, the carousel settles on the skipped slide instead of snapping back.
+The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1. The `beta.1` fix for autoplay stalling on React Native Web was verified in Chromium. In `beta.3`, two-slide loops on React Native Web wrap during a swipe or horizontal trackpad scroll instead of waiting for scrolling to settle, including at fractional scroll positions near the edge.
 
 Use the import shown in [Usage](#usage). After changing the library, pack and reinstall it, then restart Metro.
 

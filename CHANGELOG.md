@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0-beta.3]
+
+### Fixed
+- Two-slide loops on React Native Web now wrap during a swipe or horizontal trackpad scroll, rather than waiting for scrolling to settle. Edge detection accounts for fractional scroll positions near the browser's scroll limits.
+
 ## [0.2.0-beta.2]
 
 ### Fixed

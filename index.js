@@ -318,31 +318,8 @@ export default class Carousel extends Component {
     this._settleScroll(offset);
   };
 
-  /** Returns the outward direction at a two-slide loop wall matching the selected page. */
-  _getSamePageWallDirection = offset => {
-    const {
-      childrenLength,
-      currentPage,
-      size: { width }
-    } = this.state;
-    if (
-      this.animatedTarget !== undefined ||
-      !this.props.swipe ||
-      childrenLength !== 2 ||
-      !this._hasLoopClones(childrenLength)
-    ) {
-      return 0;
-    }
-
-    const tolerance = Math.min(1, width / 4);
-    if (currentPage === 0 && Math.abs(offset) <= tolerance) return -1;
-    if (currentPage === 1 && Math.abs(offset - 3 * width) <= tolerance)
-      return 1;
-    return 0;
-  };
-
   /** Settles a drag or programmatic scroll using a validated offset. */
-  _settleScroll = (offset, webBoundaryGesture = false) => {
+  _settleScroll = (offset, skippedPage) => {
     // Native scroll offsets are reported in DIP but can be rounded to pixels.
     const tolerance = 1 / PixelRatio.get();
     const isAlignedWith = target =>
@@ -364,11 +341,8 @@ export default class Carousel extends Component {
     this._clearReleaseSettle();
     let page = this._calculateCurrentPage(offset);
     const { currentPage } = this.state;
-    if (webBoundaryGesture && this._getSamePageWallDirection(offset)) {
-      // A fling can overshoot the neighbor and hit the outer copy of the
-      // starting page. Finish at the skipped neighbor instead of doing nothing.
-      page = 1 - page;
-    }
+    // Only the isolated, clipped wheel packet can skip the starting copy.
+    if (page === currentPage && skippedPage === page) page = 1 - page;
     const samePage = page === currentPage;
     const aligned = isAlignedWith(this._getCriticalOffset(page));
     // Native may emit a scroll-end event for an instant jump. Once aligned,
@@ -404,63 +378,206 @@ export default class Carousel extends Component {
     if (!this._canScroll() || !Number.isFinite(currentOffset)) return;
 
     if (this.releaseOffset !== undefined) this.releaseOffset = currentOffset;
+    const node = this._getWebLoopNode();
+    const previousOffset =
+      (node ? this.webPlacedOffset : undefined) ?? this.offset;
+    this.webPlacedOffset = undefined;
     if (
-      Platform.OS === 'web' &&
-      this.placementTimer === undefined &&
-      currentOffset !== this.offset &&
-      (this.webScrollOffset !== undefined ||
-        this.animatedTarget !== undefined ||
-        currentOffset !== this._getCriticalOffset(this.state.currentPage))
-    ) {
-      if (
-        this.animatedTarget === undefined &&
-        (this.isWebTouching ||
-          Date.now() - this.lastWebWheel < WEB_SCROLL_QUIET_PERIOD)
-      ) {
-        this.webBoundaryGesture = true;
-      }
-      this.webScrollOffset = currentOffset;
-      this._clearTimer();
-      this._scheduleWebSettle();
-    }
+      node &&
+      currentOffset === this.offset &&
+      currentOffset === previousOffset
+    )
+      return;
 
     const direction = currentOffset > this.offset ? 'right' : 'left';
     this.offset = currentOffset;
     const nextPage = this._calculateNextPage(direction);
+    if (
+      Platform.OS === 'web' &&
+      this.placementTimer === undefined &&
+      currentOffset !== previousOffset
+    ) {
+      this._trackWebScroll(
+        currentOffset,
+        Math.sign(currentOffset - previousOffset),
+        node
+      );
+    }
     if (this.nextPage !== nextPage) {
       this.nextPage = nextPage;
-      if (this.props.onPageBeingChanged) {
-        this.props.onPageBeingChanged(this.nextPage);
+      this.props.onPageBeingChanged?.(nextPage);
+    }
+  };
+
+  _isTwoSlideWebLoop = () =>
+    Platform.OS === 'web' &&
+    this.props.swipe &&
+    this.props.isLooped &&
+    this.state.childrenLength === 2;
+
+  _getWebLoopNode = () => {
+    if (!this._isTwoSlideWebLoop()) return;
+    const node = this.scrollView?.getScrollableNode?.();
+    if (typeof node?.scroll === 'function') return node;
+  };
+
+  _isNestedWebScroll = (target, node) => {
+    for (
+      let child = target;
+      child && child !== node;
+      child = child.parentElement
+    ) {
+      if (!(child.scrollWidth > child.clientWidth)) continue;
+      const overflow =
+        child.ownerDocument?.defaultView?.getComputedStyle(child).overflowX ??
+        child.style?.overflowX;
+      if (overflow === 'auto' || overflow === 'scroll') return true;
+    }
+    return false;
+  };
+
+  _trackWebScroll = (offset, direction, node) => {
+    const {
+      currentPage,
+      size: { width }
+    } = this.state;
+    if (
+      this.webScrollOffset === undefined &&
+      this.animatedTarget === undefined &&
+      offset === this._getCriticalOffset(currentPage)
+    )
+      return;
+
+    this.webScrollOffset = offset;
+    this._clearTimer();
+    if (node) {
+      // A packet by itself is not ownership: require matching movement of this
+      // strip. Ongoing browser snap/momentum can then continue without input.
+      const wheel = this.webWheel;
+      const wheelMoved =
+        wheel &&
+        Date.now() - wheel.at < WEB_SCROLL_QUIET_PERIOD &&
+        Math.sign(offset - wheel.offset) === direction &&
+        Math.sign(wheel.delta) === direction;
+      // Movement along the command's own path is not evidence that it was
+      // interrupted. A wheel or touch that carries the strip away or beyond is.
+      const target = this.animatedTarget;
+      if (
+        (wheelMoved || direction === this.webTouchDirection) &&
+        (target === undefined || (offset - target) * direction > 0)
+      ) {
+        this.webGesture = true;
+        this.animatedTarget = undefined;
+      }
+      this.webSkippedPage = undefined;
+      if (this.webGesture) {
+        const rightEdge = node.scrollWidth - node.clientWidth;
+        const wall = direction === 1 ? rightEdge : 0;
+        // DOM widths are rounded, but the scroll offset can be fractional.
+        if (rightEdge > 2 * width && Math.abs(offset - wall) <= 1) {
+          // Jump between equivalent copies without changing the logical page
+          // or feeding the jump back into direction/prediction calculations.
+          node.scroll({
+            left: wall - direction * 2 * width,
+            behavior: 'instant'
+          });
+          this.offset = this.webScrollOffset = node.scrollLeft;
+          if (
+            wheelMoved &&
+            wheel.single &&
+            this.webTouchDirection === undefined &&
+            currentPage === (direction === 1 ? 1 : 0) &&
+            Math.abs(wheel.offset - this._getCriticalOffset(currentPage)) <=
+              1 / PixelRatio.get() &&
+            (wheel.deltaMode !== 0 ||
+              Math.abs(wheel.delta) > Math.abs(wall - wheel.offset))
+          ) {
+            this.webSkippedPage = currentPage;
+          }
+          this.webWheel = undefined;
+        }
       }
     }
+    this._scheduleWebSettle();
   };
 
   _onWebWheel = event => {
-    if (event.defaultPrevented || event.ctrlKey) return;
+    const node = this._getWebLoopNode();
+    if (!node || event.defaultPrevented || event.ctrlKey) return;
+    const deltaMode = event.deltaMode ?? 0;
     const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
-    if (!Number.isFinite(delta) || delta === 0) return;
-    this.lastWebWheel = Date.now();
-    // At the wall, outward momentum may continue without moving the strip.
-    // Wheel input anywhere else must not delay the snap or autoplay.
     if (
-      this.webBoundaryGesture &&
-      this._getSamePageWallDirection(this.webScrollOffset) === Math.sign(delta)
-    ) {
-      this._scheduleWebSettle();
-    }
+      !Number.isFinite(delta) ||
+      !delta ||
+      (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(delta)) ||
+      this._isNestedWebScroll(event.target, node)
+    )
+      return;
+    // Chromium can update scrollLeft on the compositor before delivering the
+    // wheel event. Start from the preceding carousel sample, not the live DOM.
+    const offset = this.webPlacedOffset ?? this.offset;
+    const at = Date.now();
+    const { scrollVersion } = this;
+    // Let ancestor handlers finish before treating the packet as input.
+    globalThis.queueMicrotask(() => {
+      if (
+        event.defaultPrevented ||
+        event.nativeEvent?.defaultPrevented ||
+        node !== this._getWebLoopNode()
+      )
+        return;
+      const single =
+        !this.webGesture &&
+        !(this.webWheel && at - this.webWheel.at < WEB_SCROLL_QUIET_PERIOD);
+      this.webWheel = {
+        at,
+        delta,
+        deltaMode,
+        offset:
+          scrollVersion === this.scrollVersion
+            ? offset
+            : (this.webPlacedOffset ?? this.offset),
+        single
+      };
+      this.webSkippedPage = undefined;
+      if (this.webGesture) this._scheduleWebSettle();
+    });
   };
 
-  _onWebTouchStart = () => {
+  _onWebTouchStart = event => {
     if (!this.props.swipe) return;
+    const node = this._getWebLoopNode();
+    if (
+      node &&
+      (event?.defaultPrevented || this._isNestedWebScroll(event?.target, node))
+    )
+      return;
+    this.webTouchStart = node ? event?.nativeEvent.touches[0] : undefined;
+    this.webTouchDirection = undefined;
+    this.webSkippedPage = undefined;
     this.isWebTouching = true;
     this._clearTimer();
     clearTimeout(this.webScrollTimer);
   };
 
+  _onWebTouchMove = event => {
+    const start = this.webTouchStart;
+    const touch = event.nativeEvent.touches[0];
+    if (!this.isWebTouching || !start || !touch || event.defaultPrevented)
+      return;
+    const dx = start.clientX - touch.clientX;
+    const dy = start.clientY - touch.clientY;
+    if (Math.abs(dx) > Math.abs(dy)) this.webTouchDirection = Math.sign(dx);
+  };
+
   _onWebTouchEnd = event => {
     if (!this.isWebTouching || event.nativeEvent.touches.length) return;
     this.isWebTouching = false;
-    if (this.webScrollOffset === undefined) {
+    this.webTouchStart = undefined;
+    if (
+      this.webScrollOffset === undefined &&
+      this.webTouchDirection === undefined
+    ) {
       this._setUpTimer();
     } else {
       this._scheduleWebSettle();
@@ -468,15 +585,23 @@ export default class Carousel extends Component {
   };
 
   // RN Web reports browser scrolling through onScroll, not drag or momentum.
-  // shortcut: infer settling from quiet offsets until RN Web exposes scrollend.
   _scheduleWebSettle = () => {
     clearTimeout(this.webScrollTimer);
     if (this.isWebTouching) return;
     this.webScrollTimer = setTimeout(() => {
-      const offset = this.webScrollOffset;
-      const boundaryGesture = this.webBoundaryGesture;
+      const node = this._getWebLoopNode();
+      const { webScrollOffset, webSkippedPage } = this;
+      const offset = node?.scrollLeft ?? webScrollOffset;
       this._clearWebScroll();
-      if (this._canScroll()) this._settleScroll(offset, boundaryGesture);
+      if (!this._canScroll()) return;
+      if (webScrollOffset !== undefined) {
+        this._settleScroll(
+          offset,
+          node && offset === webScrollOffset ? webSkippedPage : undefined
+        );
+      } else {
+        this._setUpTimer();
+      }
     }, WEB_SCROLL_QUIET_PERIOD);
   };
 
@@ -484,8 +609,10 @@ export default class Carousel extends Component {
     clearTimeout(this.webScrollTimer);
     const hadScroll = this.webScrollOffset !== undefined;
     this.webScrollOffset = undefined;
-    this.webBoundaryGesture = false;
-    this.lastWebWheel = undefined;
+    this.webGesture = false;
+    this.webWheel = undefined;
+    this.webSkippedPage = undefined;
+    this.webTouchDirection = undefined;
     return hadScroll;
   };
 
@@ -564,6 +691,9 @@ export default class Carousel extends Component {
       }
       this.animatedTarget = animated ? offset : undefined;
       this.scrollView.scrollTo({ y: 0, x: offset, animated });
+      // Do not mistake this instant command for user motion if wheel arrives
+      // before its scroll event. Prediction still sees that event normally.
+      if (!animated) this.webPlacedOffset = this._getWebLoopNode()?.scrollLeft;
 
       // Keep Android's paging-stall workaround (#50) for standalone jumps
       // only when motion is allowed and the jump is not followed by animation.
@@ -859,12 +989,12 @@ export default class Carousel extends Component {
     };
 
     const { size, childrenLength } = this.state;
+    const twoSlideWebLoop = this._isTwoSlideWebLoop();
     const webScrollProps = Platform.OS === 'web' && {
-      scrollEventThrottle: 16,
-      onWheel:
-        childrenLength === 2 && this._hasLoopClones(childrenLength)
-          ? this._onWebWheel
-          : undefined,
+      // The exact wall must be observable without skipping a compositor frame.
+      scrollEventThrottle: twoSlideWebLoop ? 1 : 16,
+      onWheel: twoSlideWebLoop ? this._onWebWheel : undefined,
+      onTouchMove: twoSlideWebLoop ? this._onWebTouchMove : undefined,
       onTouchStart: this._onWebTouchStart,
       onTouchEnd: this._onWebTouchEnd,
       onTouchCancel: this._onWebTouchEnd
