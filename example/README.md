@@ -20,12 +20,12 @@ After editing the library, stop Metro, rerun `bun install --frozen-lockfile` in 
 
 ## Run in Expo Snack
 
-Select SDK 58 and paste [`src/app.js`](src/app.js) into `App.js`. Once the beta is available on npm, add these dependencies in Snack:
+[Open the Expo SDK 58 Snack](https://snack.expo.dev/@phil/looped-carousel-beta). To recreate it, select SDK 58, paste [`src/app.js`](src/app.js) into `App.js`, and add these dependencies:
 
 | Package | Version |
 | --- | --- |
 | `react-native-looped-carousel` | `0.2.0-beta.0` |
-| `react-native-safe-area-context` | `~5.11.1` |
+| `react-native-safe-area-context` | `5.11.1` |
 
 ## What to try
 

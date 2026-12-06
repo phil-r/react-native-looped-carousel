@@ -7,11 +7,20 @@ An "infinite" carousel built on React Native's `ScrollView` for iOS and Android.
 Based on [react-native framework](https://github.com/facebook/react-native/) by Facebook.
 
 ## Demo
+
+[Open the Expo SDK 58 Snack](https://snack.expo.dev/@phil/looped-carousel-beta). It uses `0.2.0-beta.0` and shows swipe wrapping and `animateToPage()` navigation. You can also [run the example locally](#run-the-expo-go-example).
+
 ![demo gif](https://user-images.githubusercontent.com/577316/37863420-40c62c8c-2f5e-11e8-8eb4-23b8e7ea499e.gif)
 
 ## Install in a plain React Native app
 
-`bun add react-native-looped-carousel` (or `npm install react-native-looped-carousel`) installs the published release, not the compatibility changes in this checkout.
+To try the beta in a modern React Native app:
+
+```sh
+npm install react-native-looped-carousel@0.2.0-beta.0
+```
+
+Installing without a version still gives you the stable release (`0.1.13`).
 
 To try this checkout in an existing React Native app, run `bun pm pack` from the repository root, then install the tarball from your app directory using your app's package manager:
 
@@ -19,7 +28,7 @@ To try this checkout in an existing React Native app, run `bun pm pack` from the
 npm install /absolute/path/to/react-native-looped-carousel-0.2.0-beta.0.tgz
 ```
 
-The tarball from this checkout requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. Only React 19.3.0 with React Native 0.88.1 was verified.
+The beta requires React `^18.2.0 || ^19.0.0` and React Native `>=0.76 <1` as peer dependencies. It was verified with React 19.3.0 and React Native 0.88.1.
 
 Use the import shown in [Usage](#usage). After changing the library, pack and reinstall it, then restart Metro.
 
@@ -49,14 +58,6 @@ bun run test
 ```
 
 `bun run format` applies the formatting rules. `bun run test` runs Bun’s test runner with `--isolate` so the React Native host stub stays in its test file. You can also run `bun test` directly.
-
-## Examples
-
- - [Simple](https://snack.expo.io/@phil/carousel-simple-example)
- - [Modal](https://snack.expo.io/@phil/carousel-modal-example)
- - [Arrows](https://snack.expo.io/@phil/carousel-arrow-example)
- - [Dynamic content](https://snack.expo.io/@phil/carousel-dynamic-content-example)
- - [Animate to page](https://snack.expo.io/@phil/carousel-animate-to-page-example)
 
 ## Props
 
